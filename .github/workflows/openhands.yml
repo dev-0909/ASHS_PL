@@ -1,0 +1,52 @@
+name: OpenHands Auto-Fix
+on:
+  repository_dispatch:
+    types: [openhands_dispatch]
+
+jobs:
+  run-openhands:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: - name: Prepare prompt
+  run: |
+    echo "Preparing prompt from failure summary + learned fixes"
+    echo "${{ toJson(github.event.client_payload.failure_summary) }}" > ops/failure_context_ci.json
+    echo "${{ github.event.client_payload.learned }}" > ops/learned_fixes.txt
+- name: Run OpenHands (external)
+
+        env:
+          OPENHANDS_API_URL: ${{ secrets.OPENHANDS_API_URL }}
+          OPENHANDS_API_KEY: ${{ secrets.OPENHANDS_API_KEY }}
+        run: |
+          python3 - << 'PY'
+import os, json, requests, sys
+prompt = open('prompts/openhands_prompt.txt','r').read()
+ctx = open('ops/failure_context_ci.json','r').read()
+learned = open('ops/learned_fixes.txt','r').read()
+body = {"prompt": prompt + "\n\nLearned Fix Patterns:\n" + learned + "\n\nFailure Context:\n" + ctx}
+url = os.environ.get("OPENHANDS_API_URL")
+key = os.environ.get("OPENHANDS_API_KEY")
+if not url or not key:
+    print("OpenHands secrets not set. Exiting without changes.")
+    sys.exit(0)
+r = requests.post(url, json=body, headers={"Authorization": f"Bearer {key}"})
+r.raise_for_status()
+resp = r.json()
+diff = resp.get("diff","")
+open('ops/patch.diff','w').write(diff)
+PY
+      - name: Create PR from patch
+        if: hashFiles('ops/patch.diff') != ''
+        run: |
+          git config user.email "bot@users.noreply.github.com"
+          git config user.name "auto-fix-bot"
+          git checkout -b openhands-fix/${{ github.run_id }}
+          git apply ops/patch.diff || true
+          git add -A || true
+          git commit -m "OpenHands auto-fix" || echo "Nothing to commit"
+          git push origin HEAD
+          gh pr create --title "OpenHands auto-fix" --body "Automated fix from OpenHands" || true
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,17 @@
+name: LLM Fallback (Optional)
+on:
+  workflow_dispatch:
+
+jobs:
+  fallback:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate minimal fix using LLM
+        env:
+          LLM_PROVIDER: ${{ secrets.LLM_PROVIDER }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          echo "Fallback LLM disabled by default."
